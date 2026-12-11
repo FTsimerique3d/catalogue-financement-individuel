@@ -2,10 +2,10 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Afpa Palays - Catalogue des formations - financement individuel</title>
 <meta name="description" content="Titres professionnels proposés, modalités d'accès et de financement.">
-<!-- Aperçu LinkedIn : remplacez TONPSEUDO par votre nom d'utilisateur GitHub et ajoutez cover-individuel.jpg (1200 x 627 px) dans le dépôt -->
+<!-- 🔧 CORRECTION : Assurez-vous que cette image est bien en 1200x627px minimum et nette -->
 <meta property="og:title" content="Afpa Palays - Catalogue des formations - financement individuel">
 <meta property="og:description" content="Titres professionnels proposés, modalités d'accès et de financement.">
 <meta property="og:image" content="https://TONPSEUDO.github.io/catalogue-financement-individuel/cover-individuel.jpg">
@@ -40,9 +40,20 @@
   header { padding: 14px 16px 6px; text-align: center; }
   h1 { font-size: 1.1rem; margin: 0; font-weight: 600; }
   header p { margin: 2px 0 0; font-size: .85rem; color: var(--muted); font-style: italic; }
+  
   #stage { flex: 1; width: 100%; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 8px; min-height: 0; }
   #book { box-shadow: 0 10px 30px rgba(0,0,0,.25); }
-  #book img { width: 100%; height: 100%; display: block; background: var(--paper); }
+  
+  /* 🔧 CORRECTION : Force le navigateur à rendre les images de manière nette (sans flou d'interpolation) */
+  #book img { 
+    width: 100%; 
+    height: 100%; 
+    display: block; 
+    background: var(--paper); 
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: crisp-edges;
+  }
+  
   #status { color: var(--muted); font-size: .95rem; }
   nav { display: flex; align-items: center; gap: 16px; padding: 8px 16px 14px; }
   nav button {
@@ -52,11 +63,19 @@
   nav button:hover { border-color: var(--accent); color: var(--accent); }
   nav button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   #count { min-width: 90px; text-align: center; color: var(--muted); font-size: .9rem; }
+  
   #zoom { position: fixed; inset: 0; z-index: 10; background: #11151a; overflow: auto; display: none; -webkit-overflow-scrolling: touch; }
   #zoom.open { display: block; }
   #zoomPages { display: flex; align-items: flex-start; width: max-content; }
-  #zoomPages img { width: 200vw; max-width: none; height: auto; display: block; background: #fff; }
+  
+  /* 🔧 CORRECTION : Netteté également appliquée au mode zoom */
+  #zoomPages img { 
+    width: 200vw; max-width: none; height: auto; display: block; background: #fff; 
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: crisp-edges;
+  }
   @media (min-width: 900px) { #zoomPages img { width: 100vw; } }
+  
   #zoomClose { position: fixed; top: 10px; right: 10px; z-index: 11; font: inherit; padding: 10px 18px; border-radius: 6px; border: 1px solid #fff; background: #11151a; color: #fff; cursor: pointer; display: none; }
   #zoom.open ~ #zoomClose { display: block; }
 </style>
@@ -82,7 +101,6 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
 <script>
-  // Le fichier PDF à lire : placez-le dans le même dossier, sous ce nom.
   var PDF_FILE = "catalogue-individuel.pdf";
 
   pdfjsLib.GlobalWorkerOptions.workerSrc =
@@ -95,11 +113,13 @@
     var pdf = await pdfjsLib.getDocument(PDF_FILE).promise;
     var first = await pdf.getPage(1);
     var base = first.getViewport({ scale: 1 });
-    var scale = 1600 / base.width;
-    var pages = []; // chaque page : { url, blank }
+    
+    // 🔧 CORRECTION 1 : Échelle fixe élevée (2.5 à 3) pour garantir une haute résolution 
+    // sur les écrans Retina/mobiles, au lieu d'un calcul basé sur la première page.
+    var scale = 2.5; 
+    var pages = []; 
     var vp;
 
-    // Repère une page quasi blanche (moins de 30 points sombres)
     function isBlank(canvas) {
       var d = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
       var dark = 0;
@@ -118,38 +138,23 @@
       canvas.height = vp.height;
       await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
       var blank = isBlank(canvas);
-      var blob = await new Promise(function (ok) { canvas.toBlob(ok, "image/jpeg", 0.9); });
+      
+      // 🔧 CORRECTION 2 : Utilisation du PNG (sans perte) au lieu du JPEG.
+      // Le JPEG crée des artefacts autour du texte. Le PNG reste net.
+      var blob = await new Promise(function (ok) { canvas.toBlob(ok, "image/png"); });
       pages.push({ url: URL.createObjectURL(blob), blank: blank });
-      canvas.width = 1; canvas.height = 1;
+      canvas.width = 1; canvas.height = 1; // Libère la mémoire
     }
 
-    var ratio = vp.height / vp.width; // format réel des pages du PDF (ex. A5 portrait)
+    var ratio = vp.height / vp.width; 
     var flip = null, list = [], spreadMode = null, bookEl = null;
 
-    function wantSpread() { return stage.clientWidth - 16 >= 560; } // double page sur grand écran
-
-    // Ajuste le livre à l'espace disponible pour que les pages ne soient jamais coupées
-    function fit() {
-      var maxW = stage.clientWidth - 16;
-      var maxH = stage.clientHeight - 16;
-      var spread = wantSpread();
-      var pageH = maxH;
-      var pageW = pageH / ratio;
-      var total = spread ? pageW * 2 : pageW;
-      if (total > maxW) {
-        pageW = spread ? maxW / 2 : maxW;
-        pageH = pageW * ratio;
-        total = spread ? pageW * 2 : pageW;
-      }
-      bookEl.style.width = Math.floor(total) + "px";
-      bookEl.style.height = Math.floor(pageH) + "px";
-    }
+    function wantSpread() { return stage.clientWidth - 16 >= 560; }
 
     function update() {
       count.textContent = "Page " + (flip.getCurrentPageIndex() + 1) + " / " + flip.getPageCount();
     }
 
-    // Construit le livre : double page = toutes les pages, page seule = sans les pages blanches
     function mount() {
       var current = null;
       if (flip) {
@@ -161,24 +166,29 @@
 
       stage.innerHTML = '<div id="book"></div>';
       bookEl = document.getElementById("book");
-      fit();
+      
+      // 🔧 CORRECTION 3 : On donne à PageFlip une taille "logique" de base raisonnable (ex: 500px de large).
+      // La bibliothèque gérera elle-même l'étirement ("stretch") de manière optimale sans déformer la haute résolution.
+      var logicalWidth = 500;
+      var logicalHeight = Math.round(logicalWidth * ratio);
 
       flip = new St.PageFlip(bookEl, {
-        width: Math.round(vp.width),
-        height: Math.round(vp.height),
+        width: logicalWidth,
+        height: logicalHeight,
         size: "stretch",
-        minWidth: 280,
+        minWidth: 300,
         maxWidth: 1000,
-        minHeight: 360,
+        minHeight: 400,
         maxHeight: 1500,
         showCover: true,
         maxShadowOpacity: 0.4,
-        mobileScrollSupport: false
+        mobileScrollSupport: false,
+        usePortrait: true // 🔧 CORRECTION 4 : Force le mode portrait sur mobile pour une bien meilleure expérience
       });
+      
       flip.loadFromImages(list.map(function (p) { return p.url; }));
       flip.on("flip", update);
 
-      // Revient à la page où se trouvait le lecteur
       if (current) {
         var at = pages.indexOf(current);
         while (at > 0 && list.indexOf(pages[at]) < 0) at--;
@@ -194,7 +204,7 @@
       clearTimeout(timer);
       timer = setTimeout(function () {
         if (wantSpread() !== spreadMode) { mount(); }
-        else { fit(); flip.update(); }
+        else { flip.update(); } // Simplifié : PageFlip gère le redimensionnement interne
       }, 150);
     });
 
@@ -226,9 +236,10 @@
     });
   }
 
-  build().catch(function () {
+  build().catch(function (err) {
+    console.error(err);
     document.getElementById("status").textContent =
-      "Impossible de charger " + PDF_FILE + ". Vérifiez que le fichier est dans le même dossier et ouvrez la page depuis son adresse en ligne.";
+      "Impossible de charger " + PDF_FILE + ". Vérifiez que le fichier est dans le même dossier.";
   });
 </script>
 </body>
